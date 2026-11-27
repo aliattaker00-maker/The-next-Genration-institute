@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard</title><link rel="stylesheet" href="css/style.css"></head>
+<body><div class="layout"><aside class="sidebar" id="sidebar"></aside><div class="main"><header class="topbar" id="topbar"></header><main class="content">
+<div class="stats" id="stats"></div>
+<div class="grid-2">
+ <div class="card">
+  <div class="card-head"><h3>Today's Collection (Owner Mobile View)</h3><button class="btn sm ok" id="syncBtn" type="button">Sync Now</button></div>
+  <div id="ownerBox"></div>
+ </div>
+ <div class="card">
+  <div class="card-head"><h3>Overdue Students (&gt; 3 months)</h3><a href="fees.html">Open Fee Collection →</a></div>
+  <div class="table-wrap" id="od"></div>
+ </div>
+</div>
+</main></div></div><script src="js/app.js"></script>
+<script>
+if(App.page('dashboard','Dashboard','Today collection, cloud backup status and overdue overview')){
+ const S=App.state,E=App.esc;
+ function render(){
+  const sum=App.buildOwnerSummary();
+  const od=S.students.filter(s=>App.isOverdue(s)),tot=S.students.reduce((a,s)=>a+App.dues(s),0);
+  stats.innerHTML=[
+   ["Today's Collection",App.money(sum.todayCollected),'ok'],
+   ['Total Students',S.students.length,''],
+   ['Total Outstanding',App.money(tot),'warn'],
+   ['Overdue (3+ months)',od.length,'bad']
+  ].map(x=>`<div class="stat ${x[2]}"><div class="l">${x[0]}</div><div class="v">${x[1]}</div></div>`).join('');
+
+  ownerBox.innerHTML=`
+   <div style="background:#fefce8;border:1px solid #eab308;border-radius:10px;padding:14px;margin-bottom:12px">
+    <div style="font-size:.82rem;color:var(--muted)">Date: <b>${E(sum.date)}</b></div>
+    <div style="font-size:1.6rem;font-weight:800;color:#15803d;margin:4px 0">${App.money(sum.todayCollected)}</div>
+    <div style="font-size:.84rem">Receipts Today: <b>${sum.todayReceiptsCount}</b> &nbsp;|&nbsp; Backup: <b>${E(S.cloud?.lastSyncStatus||'Ready')}</b></div>
+    <div style="font-size:.76rem;color:var(--muted);margin-top:6px">Owner Mobile Link (Same Wi-Fi): <code>http://&lt;computer-ip&gt;:4545</code> or Google Drive auto-sync</div>
+   </div>
+   <div class="log">${sum.recentToday.length?sum.recentToday.map(p=>`<div class="log-item"><a href="student-profile.html?id=${p.studentId}"><b>${E(p.studentName)}</b></a> (${E(p.className)}) — ${E(p.month)}: <b style="color:#15803d">${App.money(p.amount)}</b><br><small>${E(p.stamp)}</small></div>`).join(''):'<div class="empty">No fees collected yet today.</div>'}</div>`;
+
+  document.getElementById('od').innerHTML=od.length?`<table class="compact-table"><thead><tr><th>Student</th><th>Class</th><th>Unpaid</th><th>Due</th></tr></thead><tbody>${od.map(s=>`<tr><td><a href="student-profile.html?id=${s.id}" class="stu-link">${E(s.name)}</a></td><td>${E(s.className)}</td><td>${App.unpaid(s).length}</td><td>${App.money(App.dues(s))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No overdue students</div>';
+ }
+ syncBtn.onclick=async()=>{await App.syncNow(null,false);render();};
+ App.onChange=render;render();
+}
+</script></body></html>

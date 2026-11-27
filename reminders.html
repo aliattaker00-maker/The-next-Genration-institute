@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Due List &amp; Reminders</title><link rel="stylesheet" href="css/style.css"></head>
+<body><div class="layout"><aside class="sidebar" id="sidebar"></aside><div class="main"><header class="topbar" id="topbar"></header><main class="content">
+<div class="card">
+ <div class="card-head">
+  <h3>Students With Pending Fees (Class-wise)</h3>
+  <div class="row"><button class="btn warn" id="chk">Log 3+ Months Overdue Queue</button></div>
+ </div>
+ <p id="summary" class="hint" style="font-weight:700;color:#7f1d1d"></p>
+ <div id="classList"></div>
+</div>
+</main></div></div><script src="js/app.js"></script>
+<script>
+if(App.page('reminders','Due List & Reminders','Class-wise pending fees and direct WhatsApp reminders')){
+ const S=App.state,E=App.esc;
+ function render(){
+  const yr=S.activeYear;
+  const dueList=S.students.filter(s=>App.dues(s,yr)>0);
+  if(!dueList.length){
+   summary.textContent='All students have cleared their fees!';
+   classList.innerHTML='<div class="empty">No pending dues.</div>';
+   return;
+  }
+  const byClass={};
+  dueList.forEach(s=>{(byClass[s.className]=byClass[s.className]||[]).push(s);});
+  summary.textContent=Object.entries(byClass).map(([cls,arr])=>`${cls}: ${arr.length} student(s)`).join('  •  ');
+  classList.innerHTML=Object.entries(byClass).map(([cls,arr])=>`
+   <div style="margin-top:14px">
+    <h4 style="margin:0 0 8px;color:#7f1d1d">${E(cls)} (${arr.length} student(s))</h4>
+    <div class="table-wrap"><table class="compact-table"><thead><tr><th>Student</th><th>Phone</th><th>Unpaid Months</th><th>Total Due</th><th>Actions</th></tr></thead><tbody>
+    ${arr.map(s=>{
+     const list=App.unpaid(s,yr);
+     const due=App.dues(s,yr);
+     const msg=`Assalam-o-Alaikum, Fee reminder from The Next Generation Institute for ${s.name} (${s.className}). Unpaid months: ${list.join(', ')}. Total Due: ${App.money(due)}.`;
+     return `<tr>
+      <td><a href="student-profile.html?id=${s.id}" class="stu-link">${E(s.name)}</a></td>
+      <td>${E(s.phone)}</td>
+      <td>${E(list.join(', '))}</td>
+      <td><b style="color:#b91c1c">${App.money(due)}</b></td>
+      <td><div class="row">
+       <a class="btn sm ghost" href="student-profile.html?id=${s.id}">Info</a>
+       <a class="btn sm ok" href="${App.whatsappUrl(s.phone,msg)}" target="_blank" rel="noopener">WhatsApp</a>
+      </div></td>
+     </tr>`;
+    }).join('')}
+    </tbody></table></div>
+   </div>`).join('');
+ }
+ chk.onclick=()=>{const r=App.checkOverdue();App.toast(r.created?`${r.created} reminder(s) logged`:'No new 3+ month overdue students');render();};
+ App.onChange=render;render();
+}
+</script></body></html>

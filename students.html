@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Students</title><link rel="stylesheet" href="css/style.css"></head>
+<body><div class="layout"><aside class="sidebar" id="sidebar"></aside><div class="main"><header class="topbar" id="topbar"></header><main class="content">
+<div class="card">
+ <div class="card-head">
+  <div>
+   <h3>Students Management (<span id="yrLabel"></span>)</h3>
+   <p class="hint" style="margin:2px 0 0">Edit student name, class, monthly fee, phone, or joining month directly here.</p>
+  </div>
+  <a class="btn ok" href="student-form.html">+ Add Student</a>
+ </div>
+ <div class="toolbar"><input id="q" placeholder="Search name, class or phone…"><select id="cls"></select></div>
+ <div class="table-wrap"><table class="compact-table"><thead><tr><th>#</th><th>Student</th><th>Class</th><th>Phone</th><th>Monthly Fee</th><th>Joined</th><th>Total Due</th><th>Edit / Actions</th></tr></thead><tbody id="tb"></tbody></table></div>
+</div>
+</main></div></div><script src="js/app.js"></script>
+<script>
+if(App.page('students','Students','Edit student records, fees and joining month')){
+ const S=App.state,E=App.esc;
+ function classes(){
+  const c=[...new Set(S.students.map(s=>s.className))].sort();
+  const cur=cls.value;
+  cls.innerHTML='<option value="">All Classes</option>'+c.map(x=>`<option ${x===cur?'selected':''}>${E(x)}</option>`).join('');
+ }
+ function render(){
+  const yr=S.activeYear,t=q.value.toLowerCase(),c=cls.value;
+  yrLabel.textContent=yr;
+  const list=S.students.filter(s=>(!c||s.className===c)&&(s.name+s.className+s.phone).toLowerCase().includes(t));
+  tb.innerHTML=list.length?list.map((s,i)=>{
+   const due=App.dues(s,yr);
+   return `<tr>
+    <td style="color:var(--muted);font-size:.78rem">${i+1}</td>
+    <td><a href="student-profile.html?id=${s.id}" class="stu-link">${E(s.name)}</a></td>
+    <td>${E(s.className)}</td>
+    <td>${E(s.phone)}</td>
+    <td>${App.money(s.monthlyFee)}</td>
+    <td>${E(s.start||'—')}</td>
+    <td><b style="color:${due>0?'#b91c1c':'#15803d'}">${App.money(due)}</b></td>
+    <td><div class="row" style="gap:6px">
+     <a class="btn sm ok" href="student-form.html?id=${s.id}">✏️ Edit</a>
+     <a class="btn sm ghost" href="student-profile.html?id=${s.id}">Info</a>
+     <button class="btn sm bad" data-del="${s.id}">Delete</button>
+    </div></td>
+   </tr>`;
+  }).join(''):'<tr><td colspan="8" class="empty">No students found</td></tr>';
+ }
+ tb.onclick=e=>{
+  const id=+e.target.dataset.del;
+  if(!id)return;
+  const s=S.students.find(x=>x.id===id);
+  if(!confirm(`Delete ${s.name}? This cannot be undone.`))return;
+  S.students=S.students.filter(x=>x.id!==id);
+  S.notified=S.notified.filter(x=>!String(x).endsWith(`:${id}`)&&x!==id);
+  App.save();classes();render();App.toast('Student deleted');
+ };
+ q.oninput=render;cls.onchange=render;App.onChange=render;classes();render();
+}
+</script></body></html>

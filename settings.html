@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings &amp; Backup</title><link rel="stylesheet" href="css/style.css"></head>
+<body><div class="layout"><aside class="sidebar" id="sidebar"></aside><div class="main"><header class="topbar" id="topbar"></header><main class="content">
+<div class="grid-2">
+ <div class="card"><h3>Admin Account</h3>
+  <label for="em">Registered email (for OTP reset)</label><input id="em" type="email" value="admin@tngi.edu.pk">
+  <label for="ph">Registered phone (optional)</label><input id="ph" placeholder="+923001234567">
+  <label for="np">New password (leave empty to keep)</label><input id="np" type="password" placeholder="At least 6 characters">
+  <button class="btn ok" id="sa">Save Changes</button><p class="msg" id="m1"></p></div>
+
+ <div class="card"><h3>Offline + Online Cloud / Google Drive Backup</h3>
+  <p class="hint">Every entry is saved immediately on disk (safe during power cuts) and automatically syncs to Google Drive / Cloud when internet is available.</p>
+  <label for="df">Google Drive Backup Folder Name</label><input id="df" placeholder="TNGI-Fees-Backup">
+  <label for="su">Cloud Sync Webhook URL (Optional)</label><input id="su" placeholder="https://...">
+  <div class="row"><button class="btn ok" id="saveCloud" type="button">Save Sync Settings</button><button class="btn ghost" id="syncNowBtn" type="button">Sync Now</button></div>
+  <p class="msg" id="m3"></p>
+  <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
+  <h3>Manual Backup &amp; Reset</h3>
+  <div class="row"><button class="btn" id="ex">Export Backup (.json)</button><button class="btn ghost" id="im">Import Backup</button><button class="btn bad" id="rs">Reset Data</button></div>
+  <input type="file" id="file" accept=".json" class="hidden"><p class="msg" id="m2"></p></div>
+</div>
+</main></div></div><script src="js/app.js"></script>
+<script>
+if(App.page('settings','Settings & Backup','Account, Google Drive / Cloud sync and data backup')){
+ const S=App.state;em.value=S.admin.email;ph.value=S.admin.phone;
+ df.value=S.cloud?.driveFolder||'TNGI-Fees-Backup';
+ su.value=S.cloud?.syncUrl||'';
+ sa.onclick=()=>{if(ph.value.trim() && !App.validPhone(ph.value)){m1.className='msg err';return m1.textContent='Invalid phone number.';}
+  if(np.value&&np.value.length<6){m1.className='msg err';return m1.textContent='Password must be at least 6 characters.';}
+  S.admin.phone=ph.value.replace(/[\s-]/g,'');S.admin.email=em.value.trim().toLowerCase();if(np.value){S.admin.passwordHash=btoa(np.value);np.value='';}
+  App.save();m1.className='msg good';m1.textContent='Saved.';};
+ saveCloud.onclick=()=>{
+  S.cloud={...S.cloud,driveFolder:df.value.trim()||'TNGI-Fees-Backup',syncUrl:su.value.trim()};
+  App.save();m3.className='msg good';m3.textContent='Sync settings saved.';
+ };
+ syncNowBtn.onclick=async()=>{
+  await App.syncNow(null,false);
+  m3.className='msg good';
+  m3.textContent=S.cloud.lastSyncStatus+(S.cloud.lastSyncAt?' ('+S.cloud.lastSyncAt+')':'');
+ };
+ ex.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));
+  a.download='tngi-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();};
+ im.onclick=()=>file.click();
+ file.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.students))throw 0;
+  if(!confirm('Replace current data with this backup?'))return;App.replaceState(d);App.flash('Backup imported');location.reload();}
+  catch{m2.className='msg err';m2.textContent='Invalid backup file.';}};r.readAsText(file.files[0]);};
+ rs.onclick=()=>{if(confirm('Delete all data and restore sample data?')){App.resetData();App.flash('Sample data restored');location.reload();}};
+}
+</script></body></html>

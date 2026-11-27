@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Fee Profile & Voucher</title><link rel="stylesheet" href="css/style.css"></head>
+<body><div class="layout"><aside class="sidebar" id="sidebar"></aside><div class="main"><header class="topbar" id="topbar"></header><main class="content">
+
+<div class="card" id="notFoundCard" style="display:none">
+ <h3>Student Not Found</h3>
+ <p class="hint">The requested student record does not exist.</p>
+ <a class="btn" href="fees.html">← Back to Fee Collection</a>
+</div>
+
+<div id="profileWrap">
+ <!-- Top Student Header Card -->
+ <div class="card">
+  <div class="card-head">
+   <div>
+    <div class="row" style="margin-bottom:4px">
+     <a class="btn sm ghost" href="fees.html">← All Students</a>
+     <span class="pill info" id="stJoinBadge">Joined: —</span>
+    </div>
+    <h2 id="stTitle" style="font-size:1.3rem;margin:4px 0 2px">—</h2>
+    <p id="stSub" class="hint" style="margin:0">—</p>
+   </div>
+   <div style="text-align:right">
+    <div style="font-size:.78rem;color:var(--muted);font-weight:700;text-transform:uppercase">Total Due (<span id="stYearBadge"></span>)</div>
+    <div id="stTotalDue" style="font-size:1.75rem;font-weight:800;color:#b91c1c">PKR 0</div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+     <a class="btn sm ghost" id="editStuBtn" href="#">✏️ Edit</a>
+     <button class="btn sm ok" id="openVoucherBtn" type="button">🖨 Print Fee Voucher</button>
+     <a class="btn sm" id="waReminderBtn" target="_blank" rel="noopener">📲 WhatsApp</a>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- Monthly Fee Ledger Table -->
+ <div class="card">
+  <div class="card-head">
+   <h3>Monthly Fee Record (<span id="ledgerYear"></span>)</h3>
+   <div class="row">
+    <select id="yrSel" style="width:auto;margin:0;padding:6px 10px;font-weight:700"></select>
+    <button class="btn sm warn" id="addYearBtn" type="button">+ Add Year</button>
+   </div>
+  </div>
+  <p class="hint">Tick the checkbox for instant full payment with automatic date &amp; time, or click <b>Collect / Partial</b> to enter a custom amount and generate a voucher.</p>
+  <div class="table-wrap">
+   <table>
+    <thead>
+     <tr>
+      <th>Paid</th>
+      <th>Month</th>
+      <th>Status</th>
+      <th>Monthly Fee</th>
+      <th>Paid Amount</th>
+      <th>Due Amount</th>
+      <th>Paid Date &amp; Time</th>
+      <th>Action</th>
+     </tr>
+    </thead>
+    <tbody id="ledgerBody"></tbody>
+   </table>
+  </div>
+ </div>
+</div>
+
+<!-- Collect / Partial Payment Modal -->
+<div id="payModal" class="modal-backdrop hidden">
+ <div class="modal-card">
+  <div class="card-head">
+   <h3 id="pmTitle">Collect Fee</h3>
+   <button class="btn sm ghost" id="pmClose" type="button">✕</button>
+  </div>
+  <p id="pmInfo" class="hint" style="font-weight:600;color:#1f1616"></p>
+  <label for="pmAmt">Amount Received (PKR)</label>
+  <input id="pmAmt" type="number" min="1" required>
+  <div id="pmPreview" class="hint" style="font-weight:700;color:#854d0e"></div>
+  <div class="row" style="margin-top:10px">
+   <button class="btn ok" id="pmSubmit" type="button" style="flex:1;justify-content:center">Confirm &amp; Generate Voucher</button>
+   <button class="btn ghost" id="pmCancel" type="button">Cancel</button>
+  </div>
+ </div>
+</div>
+
+<!-- Printable Fee Voucher Modal -->
+<div id="voucherModal" class="modal-backdrop hidden">
+ <div class="modal-card" style="max-width:560px">
+  <div class="card-head no-print">
+   <h3>Fee Voucher Preview</h3>
+   <div class="row">
+    <button class="btn sm ok" id="printVchBtn" type="button">🖨 Print Voucher</button>
+    <a class="btn sm" id="waVchBtn" target="_blank" rel="noopener">📲 WhatsApp</a>
+    <button class="btn sm ghost" id="closeVchBtn" type="button">✕</button>
+   </div>
+  </div>
+  <div id="voucherSheet" class="voucher-box"></div>
+ </div>
+</div>
+
+</main></div></div><script src="js/app.js"></script>
+<script>
+if(App.page('fees','Student Fee Profile','Detailed monthly record, timestamps and printable fee voucher')){
+ const S=App.state,E=App.esc;
+ const id=+new URLSearchParams(location.search).get('id')||0;
+ const stu=S.students.find(s=>s.id===id);
+ let activePay=null;
+
+ if(!stu){
+  profileWrap.style.display='none';
+  notFoundCard.style.display='block';
+ } else {
+  editStuBtn.href=`student-form.html?id=${stu.id}`;
+
+  function render(){
+   const yr=S.activeYear;
+   yrSel.innerHTML=S.years.map(y=>`<option value="${E(y)}" ${y===yr?'selected':''}>Year ${E(y)}</option>`).join('');
+   stTitle.textContent=`${stu.name} — ${stu.className}`;
+   stSub.textContent=`Monthly Fee: ${App.money(stu.monthlyFee)}  •  WhatsApp: ${stu.phone}`;
+   stJoinBadge.textContent=`Joined: ${stu.start||'N/A'}`;
+   stYearBadge.textContent=yr;
+   ledgerYear.textContent=yr;
+
+   const totalDue=App.dues(stu,yr);
+   stTotalDue.textContent=App.money(totalDue);
+   stTotalDue.style.color=totalDue>0?'#b91c1c':'#15803d';
+
+   const unpaidList=App.unpaid(stu,yr);
+   const waMsg=totalDue>0
+    ?`Assalam-o-Alaikum, Fee reminder from The Next Generation Institute for ${stu.name} (${stu.className}). Unpaid months (${yr}): ${unpaidList.join(', ')}. Total Due: ${App.money(totalDue)}.`
+    :`Assalam-o-Alaikum, Fee status for ${stu.name} (${stu.className}) for Year ${yr} is completely clear. Thank you! - The Next Generation Institute`;
+   waReminderBtn.href=App.whatsappUrl(stu.phone,waMsg);
+
+   ledgerBody.innerHTML=App.MONTHS.map(m=>{
+    const st=App.monthState(stu,m,yr);
+    if(st==='na'){
+     return `<tr style="opacity:.55;background:#fafaf9">
+      <td><input type="checkbox" disabled style="width:auto;margin:0"></td>
+      <td><b>${App.MONTH_FULL[m]}</b></td>
+      <td><span class="pill" style="background:#e7e5e4;color:#57534e">Not Enrolled</span></td>
+      <td>—</td><td>—</td><td>—</td><td>Before joining (${E(stu.start)})</td><td>—</td>
+     </tr>`;
+    }
+    const e=App.monthEntry(stu,m,yr);
+    const isPartial=!e.paid&&e.paidAmount>0;
+    const statusHtml=e.paid
+     ?'<span class="pill ok">Paid</span>'
+     :isPartial
+      ?`<span class="pill warn">Partial (${e.paidAmount} Paid / ${e.dueAmount} Due)</span>`
+      :st==='future'
+       ?'<span class="pill info">Upcoming</span>'
+       :'<span class="pill bad">Unpaid</span>';
+    return `<tr>
+     <td><input type="checkbox" data-tick="${m}" ${e.paid?'checked':''} style="width:18px;height:18px;margin:0;cursor:pointer"></td>
+     <td><b>${App.MONTH_FULL[m]}</b></td>
+     <td>${statusHtml}</td>
+     <td>${App.money(e.fee)}</td>
+     <td style="color:#15803d;font-weight:700">${App.money(e.paidAmount)}</td>
+     <td style="color:${e.dueAmount>0?'#b91c1c':'#15803d'};font-weight:700">${App.money(e.dueAmount)}</td>
+     <td>${e.paidAt?`<b>${E(e.paidAt)}</b>`:'<span style="color:var(--muted)">—</span>'}</td>
+     <td>
+      <div class="row">
+       ${e.paid?'':`<button class="btn sm ok" data-collect="${m}">Collect</button>`}
+       <button class="btn sm ghost" data-vch="${m}">Voucher</button>
+      </div>
+     </td>
+    </tr>`;
+   }).join('');
+  }
+
+  function openPayModal(month){
+   const e=App.monthEntry(stu,month,S.activeYear);
+   activePay={month,fee:e.fee,alreadyPaid:e.paidAmount,due:e.dueAmount};
+   pmTitle.textContent=`${stu.name} — ${App.MONTH_FULL[month]} ${S.activeYear}`;
+   pmInfo.textContent=`Class: ${stu.className} | Monthly Fee: ${App.money(e.fee)} | Already Paid: ${App.money(e.paidAmount)} | Remaining Due: ${App.money(e.dueAmount)}`;
+   pmAmt.value=e.dueAmount;
+   pmAmt.max=e.dueAmount;
+   updatePreview();
+   payModal.classList.remove('hidden');
+   pmAmt.focus();
+  }
+
+  function updatePreview(){
+   if(!activePay)return;
+   const val=Math.max(0,Math.min(activePay.due,Number(pmAmt.value)||0));
+   const rem=Math.max(0,activePay.due-val);
+   const tot=activePay.alreadyPaid+val;
+   pmPreview.textContent=rem>0?`Result: ${App.money(tot)} Paid, ${App.money(rem)} Due`:`Result: Full Fee Paid (PKR 0 Due)`;
+  }
+
+  function openVoucherForMonth(month,customReceipt=null){
+   const yr=S.activeYear;
+   const e=App.monthEntry(stu,month,yr);
+   const totalDue=App.dues(stu,yr);
+   const vNo=customReceipt?.receiptNo||('VCH-'+String(stu.id).slice(-3)+'-'+month.toUpperCase()+yr);
+   const issueDate=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+   const stamp=customReceipt?.stamp||e.paidAt||App.nowStamp();
+   const paidNow=customReceipt?customReceipt.amountReceivedNow:e.paidAmount;
+   const statusText=e.paid?'PAID IN FULL':e.paidAmount>0?`PARTIAL (${App.money(e.paidAmount)} Paid / ${App.money(e.dueAmount)} Due)`:'UNPAID';
+
+   // Collect all active months with due balances (e.g. Jan, Feb, Mar)
+   const dueMonths=App.MONTHS.filter(m=>{
+    if(App.monthState(stu,m,yr)!=='on')return false;
+    return App.monthEntry(stu,m,yr).dueAmount>0;
+   });
+
+   const breakdownRows=dueMonths.length
+    ? dueMonths.map(m=>{
+       const me=App.monthEntry(stu,m,yr);
+       const note=me.paidAmount>0?` (Paid ${App.money(me.paidAmount)})`:'';
+       return `<tr>
+        <td style="padding:6px 8px;border:1px solid #f3d59b">${App.MONTH_FULL[m]} ${E(yr)}${note}</td>
+        <td style="padding:6px 8px;border:1px solid #f3d59b;text-align:right;font-weight:700;color:#b91c1c">${App.money(me.dueAmount)}</td>
+       </tr>`;
+      }).join('')
+    : `<tr>
+        <td style="padding:6px 8px;border:1px solid #f3d59b">${App.MONTH_FULL[month]} ${E(yr)} (${E(statusText)})</td>
+        <td style="padding:6px 8px;border:1px solid #f3d59b;text-align:right;font-weight:700;color:#15803d">${App.money(e.dueAmount)}</td>
+       </tr>`;
+
+   const grandTotal=dueMonths.length?totalDue:e.dueAmount;
+   const monthsListText=dueMonths.length?dueMonths.map(m=>`${m} (${App.money(App.monthEntry(stu,m,yr).dueAmount)})`).join(', '):`${month} (${App.money(e.dueAmount)})`;
+
+   voucherSheet.innerHTML=`
+    <div style="border:2px solid #7f1d1d;border-radius:10px;padding:16px;background:#fff">
+     <div style="text-align:center;border-bottom:2px solid #eab308;padding-bottom:8px;margin-bottom:10px">
+      <div style="font-size:1.15rem;font-weight:800;color:#7f1d1d;letter-spacing:.02em">THE NEXT GENERATION INSTITUTE</div>
+      <div style="font-size:.8rem;color:#6b5b5b;font-weight:700">OFFICIAL FEE VOUCHER / RECEIPT</div>
+     </div>
+     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:.82rem;margin-bottom:10px;background:#fffbeb;padding:8px 10px;border-radius:6px;border:1px solid #fde68a">
+      <span>Voucher #: <b>${E(vNo)}</b></span>
+      <span>Date of Issue: <b>${E(issueDate)}</b></span>
+      <span>Time: <b>${E(stamp)}</b></span>
+     </div>
+     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.86rem;margin-bottom:10px">
+      <span>Student: <b>${E(stu.name)}</b></span>
+      <span>Class: <b>${E(stu.className)}</b></span>
+      <span>Phone: <b>${E(stu.phone)}</b></span>
+     </div>
+     <table style="width:100%;border-collapse:collapse;font-size:.85rem;margin-bottom:10px">
+      <thead>
+       <tr>
+        <th style="padding:6px 8px;border:1px solid #eab308;background:#fef9c3;text-align:left">Fee Month Details</th>
+        <th style="padding:6px 8px;border:1px solid #eab308;background:#fef9c3;text-align:right">Amount</th>
+       </tr>
+      </thead>
+      <tbody>
+       ${breakdownRows}
+       <tr>
+        <td style="padding:7px 8px;border:1px solid #eab308;background:#fef08a;font-weight:800;color:#7f1d1d">TOTAL PAYABLE</td>
+        <td style="padding:7px 8px;border:1px solid #eab308;background:#fef08a;text-align:right;font-weight:800;font-size:.98rem;color:${grandTotal>0?'#b91c1c':'#15803d'}">${App.money(grandTotal)}</td>
+       </tr>
+      </tbody>
+     </table>
+     <div style="font-size:.8rem;color:#4b5563;margin-bottom:10px">
+      Last Action (${App.MONTH_FULL[month]}): <b>${E(statusText)}</b> | Amount Received Now: <b style="color:#15803d">${App.money(paidNow)}</b>
+     </div>
+     <div style="display:flex;justify-content:space-between;font-size:.75rem;color:#6b5b5b;margin-top:14px;padding-top:8px;border-top:1px dashed #eab308">
+      <span>Date of Issue: ${E(issueDate)}</span>
+      <span>Authorized Signature: ______________</span>
+     </div>
+    </div>`;
+
+   const waText=`*THE NEXT GENERATION INSTITUTE — FEE VOUCHER*\nVoucher #: ${vNo}\nDate of Issue: ${issueDate}\nStudent: ${stu.name} (${stu.className})\nMonths Due: ${monthsListText}\n*TOTAL PAYABLE: ${App.money(grandTotal)}*\nRecorded At: ${stamp}`;
+   waVchBtn.href=App.whatsappUrl(stu.phone,waText);
+   voucherModal.classList.remove('hidden');
+  }
+
+  ledgerBody.onchange=e=>{
+   const m=e.target.dataset.tick;
+   if(!m)return;
+   const res=App.toggleMonth(stu.id,m,S.activeYear);
+   render();
+   if(res&&res.paid){
+    App.toast(`${App.MONTH_FULL[m]} marked Paid (${res.paidAt})`);
+    openVoucherForMonth(m);
+   } else {
+    App.toast(`${App.MONTH_FULL[m]} marked Unpaid`);
+   }
+  };
+
+  ledgerBody.onclick=e=>{
+   const col=e.target.dataset.collect;
+   if(col){openPayModal(col);return;}
+   const vch=e.target.dataset.vch;
+   if(vch){openVoucherForMonth(vch);return;}
+  };
+
+  pmAmt.oninput=updatePreview;
+  pmClose.onclick=pmCancel.onclick=()=>payModal.classList.add('hidden');
+  pmSubmit.onclick=()=>{
+   if(!activePay)return;
+   const val=Math.max(0,Math.min(activePay.due,Number(pmAmt.value)||0));
+   if(val<=0){App.toast('Enter a valid amount');return;}
+   const rcp=App.recordFeePayment(stu.id,activePay.month,val,S.activeYear);
+   payModal.classList.add('hidden');
+   render();
+   if(rcp){
+    App.toast('Fee recorded with date & time');
+    openVoucherForMonth(activePay.month,rcp);
+   }
+  };
+
+  openVoucherBtn.onclick=()=>{
+   const activeMonths=App.MONTHS.filter(m=>App.monthState(stu,m,S.activeYear)!=='na');
+   const firstDue=activeMonths.find(m=>App.monthEntry(stu,m,S.activeYear).dueAmount>0);
+   const target=firstDue||activeMonths.slice().reverse().find(m=>App.monthEntry(stu,m,S.activeYear).paidAmount>0)||activeMonths[0]||'Jan';
+   openVoucherForMonth(target);
+  };
+
+  closeVchBtn.onclick=()=>voucherModal.classList.add('hidden');
+  printVchBtn.onclick=()=>{
+   const w=window.open('','','width=600,height=700');
+   w.document.write(`<html><head><title>Fee Voucher - ${E(stu.name)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:20px;margin:0}@media print{body{padding:0}}</style></head><body>${voucherSheet.innerHTML}<script>window.onload=function(){window.print();window.close();};<\/script></body></html>`);
+   w.document.close();
+  };
+
+  yrSel.onchange=()=>{App.setYear(yrSel.value);render();};
+  addYearBtn.onclick=()=>{const y=App.addNextYear();App.toast(`Year ${y} added`);render();};
+  App.onChange=render;
+  render();
+ }
+}
+</script></body></html>

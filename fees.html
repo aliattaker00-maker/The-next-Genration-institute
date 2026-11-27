@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fee Collection</title><link rel="stylesheet" href="css/style.css"></head>
+<body><div class="layout"><aside class="sidebar" id="sidebar"></aside><div class="main"><header class="topbar" id="topbar"></header><main class="content">
+<div class="print-head"><h2>The Next Generation Institute</h2><p>Fee Report — Year <span id="prYear"></span> · Printed <span id="prDate"></span></p></div>
+
+<div class="card">
+ <div class="card-head">
+  <div>
+   <h3>Fee Collection (<span id="yrLabel"></span>)</h3>
+   <p class="hint" style="margin:2px 0 0">Click any student name or <b>Info / Voucher</b> to view months, mark payments, and print a fee voucher.</p>
+  </div>
+  <div class="row">
+   <a class="btn ok" href="student-form.html">+ Add Student</a>
+   <button class="btn bad" id="dueListBtn" type="button">Due List (<span id="dueCount">0</span>)</button>
+   <button class="btn warn sm" id="addYearBtn" type="button">+ Add Year</button>
+   <button class="btn ghost sm" onclick="window.print()">🖨 Print List</button>
+  </div>
+ </div>
+
+ <!-- Class-wise Due List Drawer -->
+ <div id="duePanel" class="card hidden" style="background:#fffbeb;border:2px solid #dc2626">
+  <div class="card-head">
+   <h3>Students With Pending Dues (Class-wise)</h3>
+   <button class="btn sm ghost" id="closeDueBtn" type="button">✕ Close</button>
+  </div>
+  <div id="dueSummary" class="hint" style="font-weight:700;color:#7f1d1d"></div>
+  <div id="dueBody"></div>
+ </div>
+
+ <div class="toolbar">
+  <input id="q" placeholder="Search name, class or phone…" style="max-width:280px">
+  <select id="clsFilter"><option value="">All Classes</option></select>
+  <select id="stFilter">
+   <option value="">All Students</option>
+   <option value="due">With Dues Only</option>
+   <option value="od">Overdue (3+ Months)</option>
+   <option value="clear">Fully Paid</option>
+  </select>
+ </div>
+
+ <div class="table-wrap">
+  <table class="compact-table">
+   <thead>
+    <tr>
+     <th>#</th>
+     <th>Student</th>
+     <th>Class</th>
+     <th>Fee</th>
+     <th>Unpaid Months</th>
+     <th>Total Due</th>
+     <th>Action</th>
+    </tr>
+   </thead>
+   <tbody id="tb"></tbody>
+  </table>
+ </div>
+
+ <div class="row" style="justify-content:space-between;margin-top:12px" id="pagerBar">
+  <small id="pageInfo" style="color:var(--muted);font-weight:600"></small>
+  <div class="row">
+   <button class="btn sm ghost" id="prevPg" type="button">← Prev</button>
+   <button class="btn sm ghost" id="nextPg" type="button">Next →</button>
+  </div>
+ </div>
+</div>
+
+</main></div></div><script src="js/app.js"></script>
+<script>
+if(App.page('fees','Fee Collection','Compact register for 100–5,000+ students with instant timestamps & vouchers')){
+ const S=App.state,E=App.esc;
+ const PAGE_SIZE=50;
+ let curPage=1;
+
+ function syncMeta(){
+  yrLabel.textContent=S.activeYear;
+  prYear.textContent=S.activeYear;
+  prDate.textContent=new Date().toLocaleDateString('en-GB');
+  const classes=[...new Set(S.students.map(s=>s.className))].sort();
+  const cur=clsFilter.value;
+  clsFilter.innerHTML='<option value="">All Classes</option>'+classes.map(c=>`<option value="${E(c)}" ${c===cur?'selected':''}>${E(c)}</option>`).join('');
+  dueCount.textContent=S.students.filter(s=>App.dues(s,S.activeYear)>0).length;
+ }
+
+ function renderDuePanel(){
+  const yr=S.activeYear;
+  const dueList=S.students.filter(s=>App.dues(s,yr)>0);
+  if(!dueList.length){
+   dueSummary.textContent='All students are clear for this year!';
+   dueBody.innerHTML='';
+   return;
+  }
+  const byClass={};
+  dueList.forEach(s=>{(byClass[s.className]=byClass[s.className]||[]).push(s);});
+  dueSummary.textContent=Object.entries(byClass).map(([cls,arr])=>`${cls}: ${arr.length} student(s)`).join('  •  ');
+  dueBody.innerHTML=Object.entries(byClass).map(([cls,arr])=>`
+   <div style="margin-top:12px">
+    <h4 style="margin:0 0 6px;color:#7f1d1d">${E(cls)} (${arr.length})</h4>
+    <div class="table-wrap"><table class="compact-table"><thead><tr><th>Student</th><th>Unpaid Months</th><th>Total Due</th><th>Actions</th></tr></thead><tbody>
+    ${arr.map(s=>{
+     const mList=App.unpaid(s,yr);
+     const due=App.dues(s,yr);
+     const msg=`Assalam-o-Alaikum, Fee reminder from The Next Generation Institute for ${s.name} (${s.className}). Unpaid months: ${mList.join(', ')}. Total Due: ${App.money(due)}.`;
+     return `<tr>
+      <td><a href="student-profile.html?id=${s.id}" style="font-weight:700">${E(s.name)}</a> <small style="color:var(--muted)">(${E(s.phone)})</small></td>
+      <td>${E(mList.join(', '))}</td>
+      <td><b style="color:#b91c1c">${App.money(due)}</b></td>
+      <td><div class="row">
+       <a class="btn sm ghost" href="student-profile.html?id=${s.id}">Info</a>
+       <a class="btn sm ok" href="${App.whatsappUrl(s.phone,msg)}" target="_blank" rel="noopener">WhatsApp</a>
+      </div></td>
+     </tr>`;
+    }).join('')}
+    </tbody></table></div>
+   </div>`).join('');
+ }
+
+ function render(){
+  syncMeta();
+  if(!duePanel.classList.contains('hidden'))renderDuePanel();
+  const yr=S.activeYear;
+  const term=q.value.trim().toLowerCase();
+  const cls=clsFilter.value;
+  const fl=stFilter.value;
+
+  const filtered=S.students.filter(s=>{
+   if(cls&&s.className!==cls)return false;
+   if(term&&!(s.name+' '+s.className+' '+s.phone).toLowerCase().includes(term))return false;
+   const d=App.dues(s,yr);
+   if(fl==='due')return d>0;
+   if(fl==='od')return App.isOverdue(s,yr);
+   if(fl==='clear')return d===0;
+   return true;
+  });
+
+  const totalPages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE));
+  if(curPage>totalPages)curPage=totalPages;
+  const startIdx=(curPage-1)*PAGE_SIZE;
+  const slice=filtered.slice(startIdx,startIdx+PAGE_SIZE);
+
+  pageInfo.textContent=`Showing ${filtered.length?startIdx+1:0}–${startIdx+slice.length} of ${filtered.length} students`;
+  prevPg.disabled=curPage<=1;
+  nextPg.disabled=curPage>=totalPages;
+
+  tb.innerHTML=slice.length?slice.map((s,idx)=>{
+   const d=App.dues(s,yr);
+   const unp=App.unpaid(s,yr);
+   return `<tr>
+    <td style="color:var(--muted);font-size:.78rem">${startIdx+idx+1}</td>
+    <td>
+     <a href="student-profile.html?id=${s.id}" class="stu-link" title="Open full student fee page & voucher">${E(s.name)}</a>
+     <div style="font-size:.72rem;color:var(--muted)">Joined: ${E(s.start||'—')}</div>
+    </td>
+    <td><span class="pill info">${E(s.className)}</span></td>
+    <td style="white-space:nowrap">${App.money(s.monthlyFee)}</td>
+    <td>${unp.length?`<span class="pill bad">${E(unp.join(', '))}</span>`:'<span class="pill ok">All Paid</span>'}</td>
+    <td style="white-space:nowrap"><b style="color:${d>0?'#b91c1c':'#15803d'}">${App.money(d)}</b></td>
+    <td style="white-space:nowrap">
+     <div class="row" style="gap:6px;flex-wrap:nowrap">
+      <a class="btn sm ok" href="student-profile.html?id=${s.id}">Info / Voucher</a>
+     </div>
+    </td>
+   </tr>`;
+  }).join(''):'<tr><td colspan="7" class="empty">No matching students found.</td></tr>';
+ }
+
+ dueListBtn.onclick=()=>{
+  duePanel.classList.toggle('hidden');
+  if(!duePanel.classList.contains('hidden'))renderDuePanel();
+ };
+ closeDueBtn.onclick=()=>duePanel.classList.add('hidden');
+ addYearBtn.onclick=()=>{const y=App.addNextYear();App.toast(`Year ${y} added`);render();};
+ q.oninput=()=>{curPage=1;render();};
+ clsFilter.onchange=()=>{curPage=1;render();};
+ stFilter.onchange=()=>{curPage=1;render();};
+ prevPg.onclick=()=>{if(curPage>1){curPage--;render();}};
+ nextPg.onclick=()=>{curPage++;render();};
+ App.onChange=render;
+ render();
+}
+</script></body></html>
